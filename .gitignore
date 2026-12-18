@@ -1,0 +1,8 @@
+dist/
+build/
+*.exe
+*.dll
+*.so
+*.dylib
+*.log
+.DS_Store
