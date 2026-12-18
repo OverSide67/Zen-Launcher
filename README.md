@@ -1,57 +1,44 @@
 # Zen Launcher
 
-**An open-source Minecraft: Java Edition launcher built with Go and Fyne.**
+**An open-source Minecraft: Java Edition launcher prototype built with Python.**
 
-Zen Launcher aims to provide a clean, lightweight desktop interface for managing and launching Minecraft.
+Zen Launcher is a clean, lightweight desktop interface for managing and launching Minecraft.
 
-> **Project status: early prototype.** The current version contains the desktop UI scaffold. Minecraft downloading, asset/library resolution, authentication, and the actual game launch flow are not implemented yet.
+> **Project status: early prototype.** The current version provides the launcher interface only. Minecraft downloading, asset/library resolution, authentication, and actual game launching are not implemented yet.
 
 ## Features
 
-- Native desktop UI built with [Go](https://go.dev/) and [Fyne](https://fyne.io/).
+- Python desktop app using [CustomTkinter](https://customtkinter.tomschimansky.com/).
 - Dark interface with green accents.
 - Player nickname and version selection UI.
-- GitHub Actions builds for Windows and Linux.
+- Windows executable builds through GitHub Actions.
 
-## Build locally
+## Run locally
 
-You need Go 1.23 or newer and a C compiler supported by Fyne.
-
-### Windows
-
-Install Go and MSYS2 UCRT64 GCC, then run in PowerShell:
+Requires Python 3.10 or newer.
 
 ```powershell
-$env:Path = "C:\msys64\ucrt64\bin;" + $env:Path
-$env:CGO_ENABLED = "1"
-$env:CC = "gcc"
-go mod tidy
-go run ./cmd/zenlauncher
+py -m pip install -r requirements.txt
+py launcher.py
 ```
 
-### Linux
+## Build a Windows executable
 
-Install the Fyne build dependencies (package names shown for Ubuntu/Debian):
-
-```bash
-sudo apt-get install gcc libgl1-mesa-dev xorg-dev libxkbcommon-dev
-go mod tidy
-go run ./cmd/zenlauncher
+```powershell
+py -m pip install -r requirements.txt
+py -m PyInstaller --noconfirm --onefile --windowed --name ZenLauncher launcher.py
 ```
+
+The executable will be created at `dist/ZenLauncher.exe`.
 
 ## Automated builds
 
-Every push to `main`, pull request targeting `main`, or manual workflow run builds:
-
-- Windows: `ZenLauncher-windows-amd64.exe`
-- Linux: `ZenLauncher-linux-amd64`
-
-Open the repository's **Actions** tab, select a successful run, and download the build from **Artifacts**.
+Push to `main` or run the workflow manually from the Actions tab. Download the Windows executable from the successful run's **Artifacts** section.
 
 ## Contributing
 
-Issues and pull requests are welcome. If you want to contribute, please open an issue first for large changes so we can discuss the approach.
+Issues and pull requests are welcome. Please open an issue before making large changes.
 
 ## License
 
-GNU General Public License v3.0 (GPL-3.0), as selected for this repository.
+GNU General Public License v3.0 (GPL-3.0). See the LICENSE file.
