@@ -62,7 +62,6 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
-          cache: true
 
       - name: Build Linux executable
         env:
