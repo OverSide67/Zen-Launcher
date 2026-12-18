@@ -1,44 +1,70 @@
 # Zen Launcher
 
-**An open-source Minecraft: Java Edition launcher prototype built with Python.**
+A small, clean **offline-mode launcher for Minecraft: Java Edition**, written in Python
+with [CustomTkinter](https://customtkinter.tomschimansky.com/).
 
-Zen Launcher is a clean, lightweight desktop interface for managing and launching Minecraft.
-
-> **Project status: early prototype.** The current version provides the launcher interface only. Minecraft downloading, asset/library resolution, authentication, and actual game launching are not implemented yet.
+> Zen Launcher is not affiliated with Mojang or Microsoft. There is no Microsoft login:
+> it is meant for singleplayer and for offline-mode (`online-mode=false`) servers.
 
 ## Features
 
-- Python desktop app using [CustomTkinter](https://customtkinter.tomschimansky.com/).
-- Dark interface with green accents.
-- Player nickname and version selection UI.
-- Windows executable builds through GitHub Actions.
+- Downloads any release (optionally snapshots) straight from Mojang: client, libraries, assets, logging config.
+- SHA-1 verified, resumable-by-cache downloads with 8 parallel workers and retries.
+- Offline player UUID identical to what a vanilla offline server assigns.
+- Finds an installed Java matching the version, or downloads Mojang's own runtime automatically.
+- Handles old (`minecraftArguments`) and new (`arguments` + rules) version JSON, native libraries and legacy assets.
+- Supports modded profiles that use `inheritsFrom` (Fabric, Quilt, ...) if you drop them into `versions/`.
+- Memory slider, custom Java path, extra JVM arguments, custom game folder.
 
-## Run locally
+## Run
 
-Requires Python 3.10 or newer.
+Requires Python 3.10+ (with Tk).
 
-```powershell
-py -m pip install -r requirements.txt
-py launcher.py
+```
+python -m pip install -r requirements.txt
+python launcher.py
 ```
 
-## Build a Windows executable
+Files live in `%APPDATA%\ZenLauncher` (Windows), `~/Library/Application Support/ZenLauncher` (macOS)
+or `~/.local/share/ZenLauncher` (Linux). The game itself is in the `minecraft` subfolder.
 
-```powershell
-py -m pip install -r requirements.txt
-py -m PyInstaller --noconfirm --onefile --windowed --name ZenLauncher launcher.py
+## Tests
+
+```
+python -m pip install pytest
+python -m pytest
 ```
 
-The executable will be created at `dist/ZenLauncher.exe`.
+The tests run without network access: a fake "Mojang" is served from local files.
 
-## Automated builds
+## Windows executable
 
-Push to `main` or run the workflow manually from the Actions tab. Download the Windows executable from the successful run's **Artifacts** section.
+Tagging a commit `vX.Y.Z` builds `ZenLauncher.exe` in GitHub Actions and attaches it to a release.
+Locally:
 
-## Contributing
+```
+python -m pip install -r requirements-dev.txt
+python -m PyInstaller --noconfirm --onefile --windowed --name ZenLauncher --collect-all customtkinter launcher.py
+```
 
-Issues and pull requests are welcome. Please open an issue before making large changes.
+## Layout
+
+```
+launcher.py            entry point
+zen_launcher/
+  ui.py                CustomTkinter interface
+  launch.py            install + build command + start process
+  manifest.py          version manifest, version JSON, inheritsFrom
+  libraries.py         library resolution, classpath, natives
+  assets.py            asset index and objects
+  downloader.py        parallel verified downloads
+  java.py, runtime.py  Java detection and Mojang runtime download
+  args.py, rules.py    command line and rule evaluation
+  offline.py           offline UUID and nickname validation
+  config.py, paths.py  settings and locations
+tests/
+```
 
 ## License
 
-GNU General Public License v3.0 (GPL-3.0). See the LICENSE file.
+GPL-3.0, see [LICENSE](LICENSE).
