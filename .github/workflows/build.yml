@@ -31,6 +31,9 @@ jobs:
           update: true
           install: mingw-w64-ucrt-x86_64-gcc
 
+      - name: Resolve Go dependencies
+        run: go mod tidy
+
       - name: Build Windows executable
         shell: pwsh
         run: |
@@ -62,6 +65,9 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version: "1.23.x"
+
+      - name: Resolve Go dependencies
+        run: go mod tidy
 
       - name: Build Linux executable
         env:
