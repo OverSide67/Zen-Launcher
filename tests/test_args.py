@@ -1,5 +1,9 @@
 from pathlib import Path
 
+
+def P(s):
+    return str(Path(s))
+
 from zen_launcher.args import LaunchParams, build_command, substitute
 
 
@@ -38,9 +42,9 @@ def test_modern_command(monkeypatch):
     cmd = build_command("java", MODERN, params(memory_mb=4096, log_config=Path("/g/log.xml")))
     assert cmd[0] == "java" and "-Xmx4096M" in cmd
     assert "-XstartOnFirstThread" not in cmd
-    assert "-Djava.library.path=/g/n" in cmd
-    assert cmd[cmd.index("-cp") + 1] == "/g/a.jar:/g/c.jar"
-    assert "-Dlog4j.configurationFile=/g/log.xml" in cmd
+    assert f"-Djava.library.path={P('/g/n')}" in cmd
+    assert cmd[cmd.index("-cp") + 1] == ":".join([P("/g/a.jar"), P("/g/c.jar")])
+    assert f"-Dlog4j.configurationFile={P('/g/log.xml')}" in cmd
     main = cmd.index("net.minecraft.client.main.Main")
     assert cmd[main + 1:] == ["--username", "Steve", "--version", "1.21"]
     assert cmd.index("-cp") < main
@@ -59,9 +63,9 @@ def test_legacy_arguments_and_default_jvm(monkeypatch):
     legacy = {"id": "1.7.10", "mainClass": "net.minecraft.launchwrapper.Launch",
               "minecraftArguments": "--username ${auth_player_name} --uuid ${auth_uuid} --gameDir ${game_directory} --assetsDir ${game_assets}"}
     cmd = build_command("java", legacy, params(game_dir=Path("/with space/g")))
-    assert "-Djava.library.path=/g/n" in cmd and "-cp" in cmd
+    assert f"-Djava.library.path={P('/g/n')}" in cmd and "-cp" in cmd
     tail = cmd[cmd.index("net.minecraft.launchwrapper.Launch") + 1:]
-    assert tail == ["--username", "Steve", "--uuid", "u-u-i-d", "--gameDir", "/with space/g", "--assetsDir", "/g/assets"]
+    assert tail == ["--username", "Steve", "--uuid", "u-u-i-d", "--gameDir", P("/with space/g"), "--assetsDir", P("/g/assets")]
 
 
 def test_extra_jvm_args_come_before_main_class(monkeypatch):
