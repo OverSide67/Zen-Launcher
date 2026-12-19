@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 import re
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urljoin, urlparse
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -117,6 +119,39 @@ def _neoforge(paths: Paths, mc: str, java: str, cancel, progress) -> str:
     return _run_installer(paths, url, f"neoforge-{version}-installer.jar", java, cancel, progress)
 
 
+
+class _OptiFineLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "a":
+            return
+        href = dict(attrs).get("href", "")
+        if "downloadx?" in href and "f=" in href:
+            self.links.append(urljoin("https://optifine.net/", href))
+
+
+def _optifine(paths: Paths, mc: str, cancel, progress) -> str:
+    parser = _OptiFineLinks()
+    parser.feed(_read("https://optifine.net/downloads").decode("utf-8", "replace"))
+    for link in parser.links:
+        filename = parse_qs(urlparse(link).query).get("f", [""])[0]
+        if filename.startswith(f"OptiFine_{mc}_") and filename.lower().endswith(".jar"):
+            target = paths.game / "mods" / filename
+            download_all([Job(link, target)], progress, cancel)
+            if cancel.is_set():
+                from .net import Cancelled
+                raise Cancelled()
+            import zipfile
+            if not zipfile.is_zipfile(target):
+                target.unlink(missing_ok=True)
+                raise RuntimeError("Официальный сервер OptiFine вернул не JAR-файл.")
+            return f"{filename} (папка mods)"
+    raise RuntimeError(f"На официальном сайте OptiFine нет сборки для Minecraft {mc}.")
+
+
 def install_loader(game_dir: Path, minecraft_version: str, loader: str, java_path: str = "",
                    cancel=None, progress=None) -> str:
     """Устанавливает Fabric, Quilt, Forge или NeoForge в каталог игры."""
@@ -132,6 +167,8 @@ def install_loader(game_dir: Path, minecraft_version: str, loader: str, java_pat
         return _fabric(paths, minecraft_version, cancel, progress)
     if key == "quilt":
         return _quilt(paths, minecraft_version, cancel, progress)
+    if key == "optifine":
+        return _optifine(paths, minecraft_version, cancel, progress)
     java = _java_path(java_path)
     if key == "forge":
         return _forge(paths, minecraft_version, java, cancel, progress)
