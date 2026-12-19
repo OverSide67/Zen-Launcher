@@ -1,10 +1,6 @@
 __pycache__/
-*.py[cod]
-.pytest_cache/
-.venv/
-venv/
+*.pyc
 build/
 dist/
 *.spec
-.idea/
-.vscode/
+.venv/
