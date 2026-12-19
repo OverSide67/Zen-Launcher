@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 import re
 from html.parser import HTMLParser
+from http.cookiejar import CookieJar
 from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.request import HTTPCookieProcessor, build_opener
 import shutil
 import subprocess
 import xml.etree.ElementTree as ET
@@ -129,27 +131,48 @@ class _OptiFineLinks(HTMLParser):
         if tag.lower() != "a":
             return
         href = dict(attrs).get("href", "")
-        if "downloadx?" in href and "f=" in href:
+        if ("downloadx?" in href or "adloadx?" in href) and "f=" in href:
             self.links.append(urljoin("https://optifine.net/", href))
 
 
 def _optifine(paths: Paths, mc: str, cancel, progress) -> str:
     parser = _OptiFineLinks()
     parser.feed(_read("https://optifine.net/downloads").decode("utf-8", "replace"))
+    matches = []
     for link in parser.links:
         filename = parse_qs(urlparse(link).query).get("f", [""])[0]
         if filename.startswith(f"OptiFine_{mc}_") and filename.lower().endswith(".jar"):
-            target = paths.game / "mods" / filename
-            download_all([Job(link, target)], progress, cancel)
+            matches.append((filename, link))
+    if not matches:
+        raise RuntimeError(f"На официальном сайте OptiFine нет сборки для Minecraft {mc}.")
+    filename, landing_url = matches[0]
+    if cancel.is_set():
+        from .net import Cancelled
+        raise Cancelled()
+    opener = build_opener(HTTPCookieProcessor(CookieJar()))
+    opener.addheaders = [("User-Agent", "ZenLauncher/0.2"), ("Referer", "https://optifine.net/downloads")]
+    landing = opener.open(landing_url, timeout=30).read().decode("utf-8", "replace")
+    direct_parser = _OptiFineLinks()
+    direct_parser.feed(landing)
+    direct = next((u for u in direct_parser.links if "downloadx?" in u), None)
+    if not direct:
+        raise RuntimeError("OptiFine не предоставил прямую ссылку на файл. Попробуй позже.")
+    target = paths.game / "mods" / filename
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with opener.open(direct, timeout=60) as response, target.open("wb") as output:
+        while True:
             if cancel.is_set():
                 from .net import Cancelled
                 raise Cancelled()
-            import zipfile
-            if not zipfile.is_zipfile(target):
-                target.unlink(missing_ok=True)
-                raise RuntimeError("Официальный сервер OptiFine вернул не JAR-файл.")
-            return f"{filename} (папка mods)"
-    raise RuntimeError(f"На официальном сайте OptiFine нет сборки для Minecraft {mc}.")
+            chunk = response.read(1 << 16)
+            if not chunk:
+                break
+            output.write(chunk)
+    import zipfile
+    if not zipfile.is_zipfile(target):
+        target.unlink(missing_ok=True)
+        raise RuntimeError("Официальный сервер OptiFine вернул не JAR-файл.")
+    return f"{filename} (папка mods)"
 
 
 def install_loader(game_dir: Path, minecraft_version: str, loader: str, java_path: str = "",
