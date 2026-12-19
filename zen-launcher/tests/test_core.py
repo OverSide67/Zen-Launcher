@@ -129,7 +129,8 @@ class LaunchTests(unittest.TestCase):
                      {"rules": [{"action": "allow", "features": {"is_demo_user": True}}], "value": "--demo"},
                      "--assetIndex", "${assets_index_name}"]}}
         cmd = self._build(v)
-        self.assertEqual(cmd[0], "/j/java")
+        self.assertEqual(cmd[0], str(Path("/j/java")))
+        self.assertTrue(Path(cmd[0]).is_absolute())
         self.assertIn("-Xmx3072M", cmd)
         self.assertIn("-Dfoo=bar", cmd)
         self.assertNotIn("-Xbad", cmd)
