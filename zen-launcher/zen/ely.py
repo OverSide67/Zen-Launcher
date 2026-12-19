@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 from .net import UA
 
@@ -170,3 +171,29 @@ def _sha256(path: Path) -> str:
         while chunk := stream.read(1 << 20):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+
+def fetch_skin(nickname: str) -> bytes:
+    """Download a player's current skin from the official Ely.by skins system."""
+    nickname = nickname.strip()
+    if not nickname or len(nickname) > 16 or not nickname.replace("_", "").isalnum():
+        raise ElyAuthError("Введи корректный игровой ник для поиска скина.")
+    url = f"https://skinsystem.ely.by/skins/{quote(nickname, safe='')}.png"
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "image/png"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            if response.status != 200:
+                raise ElyAuthError("Ely.by не нашёл скин для этого ника.")
+            data = response.read(2 * 1024 * 1024 + 1)
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            raise ElyAuthError("Для этого ника скин не найден в Ely.by.") from exc
+        raise ElyAuthError(f"Сервис скинов Ely.by ответил с ошибкой HTTP {exc.code}.") from exc
+    except ElyAuthError:
+        raise
+    except Exception as exc:
+        raise ElyAuthError(f"Не удалось загрузить скин из Ely.by: {exc}") from exc
+    if len(data) > 2 * 1024 * 1024 or not data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        raise ElyAuthError("Ely.by вернул некорректную текстуру скина.")
+    return data
