@@ -421,8 +421,8 @@ class App(ctk.CTk):
         info.pack(fill="x")
         ctk.CTkLabel(info, text="OptiFine", text_color=TEXT,
                      font=ctk.CTkFont(size=17, weight="bold")).pack(anchor="w", padx=18, pady=(14, 4))
-        ctk.CTkLabel(info, text="OptiFine устанавливается отдельно и совместим не со всеми версиями Forge. "
-                     "Автоматическую установку OptiFine добавлю после проверки официальных релизов и совместимости.",
+        ctk.CTkLabel(info, text="OptiFine скачивается с официального сайта и помещается в папку mods. "
+                     "Для запуска выбери совместимый Forge/NeoForge профиль — поддерживаемый загрузчик зависит от релиза OptiFine.",
                      text_color=MUTED, wraplength=780, justify="left").pack(anchor="w", padx=18, pady=(0, 14))
         return page
 
@@ -453,7 +453,7 @@ class App(ctk.CTk):
         self.mod_install_btn.configure(state="normal", text="УСТАНОВИТЬ В ОДИН КЛИК")
         self._refresh_versions()
         if loader == "OptiFine":
-            message = f"OptiFine добавлен в mods: {version_id}. Запускай совместимый профиль Forge."
+            message = f"OptiFine добавлен в mods: {version_id}. Запускай совместимый профиль Forge/NeoForge."
         else:
             message = f"{loader} установлен! Профиль: {version_id}. Выбери его на вкладке «Играть»."
         self.mod_status.configure(text=message, text_color="#75d88b")
