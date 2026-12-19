@@ -13,7 +13,7 @@ import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import __version__, java as javamod, versions
+from . import __version__, ely, java as javamod, versions
 from .config import Paths, Settings
 from .net import Job, download_all
 from .offline import offline_uuid
@@ -156,7 +156,8 @@ def expand(args: list, ctx: dict, features: dict | None = None) -> list[str]:
 
 
 def build_command(version: dict, *, java: Path, settings: Settings, paths: Paths, classpath: list[str],
-                  natives_dir: Path, game_assets: Path, log_arg: str | None, vid: str, nick: str) -> list[str]:
+                  natives_dir: Path, game_assets: Path, log_arg: str | None, vid: str, nick: str,
+                  auth: dict | None = None) -> list[str]:
     ctx = {
         "auth_player_name": nick, "version_name": vid, "game_directory": str(paths.game),
         "assets_root": str(paths.assets), "game_assets": str(game_assets),
@@ -167,11 +168,25 @@ def build_command(version: dict, *, java: Path, settings: Settings, paths: Paths
         "classpath": os.pathsep.join(classpath), "classpath_separator": os.pathsep,
         "library_directory": str(paths.libraries),
     }
+    if auth:
+        profile = auth["profile"]
+        profile_uuid = profile["id"].replace("-", "")
+        access_token = auth["accessToken"]
+        ctx.update({
+            "auth_player_name": profile["name"],
+            "auth_uuid": profile_uuid,
+            "auth_access_token": access_token,
+            "auth_session": f"token:{access_token}:{profile_uuid}",
+            "user_type": "mojang",
+            "user_properties": json.dumps(auth.get("userProperties", []), separators=(",", ":")),
+        })
     args = version.get("arguments")
     if args:
         jvm, game = expand(args.get("jvm", []), ctx), expand(args.get("game", []), ctx)
     else:  # до 1.13 аргументы одной строкой
         jvm, game = [], [subst(x, ctx) for x in version.get("minecraftArguments", "").split()]
+    if auth:
+        jvm.insert(0, f"-javaagent:{auth['injector_path']}=ely.by")
     if not any(a.startswith("-Djava.library.path") for a in jvm):
         jvm.append(f"-Djava.library.path={natives_dir}")
     if "-cp" not in jvm and "-classpath" not in jvm:
@@ -187,11 +202,19 @@ def build_command(version: dict, *, java: Path, settings: Settings, paths: Paths
 
 # ---------- пайплайн ----------
 
-def prepare(s: Settings, vid: str, index: dict, stage, progress, cancel) -> Plan:
+def prepare(s: Settings, vid: str, index: dict, stage, progress, cancel, auth: dict | None = None) -> Plan:
     paths = Paths(s.game_path)
     paths.game.mkdir(parents=True, exist_ok=True)
     stage("Загрузка данных версии…")
     version = versions.resolve(paths, vid, index)
+    auth_data = None
+    if auth:
+        match = re.search(r"(\d+\.\d+(?:\.\d+)?)", vid)
+        if match and tuple(int(x) for x in match.group(1).split(".")) < (1, 7, 2):
+            raise RuntimeError("Авторизация Ely.by поддерживается в Minecraft 1.7.2 и новее.")
+        stage("Подготовка авторизации Ely.by…")
+        auth_data = dict(auth)
+        auth_data["injector_path"] = str(ely.ensure_injector(paths.game))
     java = javamod.select(paths, s.java_path, version, progress, cancel, stage)
 
     libs = collect_libraries(version, paths)
@@ -225,7 +248,7 @@ def prepare(s: Settings, vid: str, index: dict, stage, progress, cancel) -> Plan
     extract_natives(libs.natives, natives_dir)
     classpath = [str(p) for p in libs.classpath] + [str(jar)]
     cmd = build_command(version, java=java, settings=s, paths=paths, classpath=classpath, natives_dir=natives_dir,
-                        game_assets=game_assets, log_arg=log_arg, vid=vid, nick=s.nickname)
+                        game_assets=game_assets, log_arg=log_arg, vid=vid, nick=s.nickname, auth=auth_data)
     return Plan(cmd, paths.game, java, vid)
 
 
