@@ -1,6 +1,7 @@
 """Окно лаунчера (CustomTkinter). Тяжёлые операции идут в потоках, общение с UI — через очередь."""
 from __future__ import annotations
 
+import io
 import math
 import os
 import queue
@@ -14,6 +15,7 @@ from pathlib import Path
 from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
+from PIL import Image, ImageTk
 
 from .. import __version__, ely, launch
 from ..config import Paths, Settings, total_ram_mb
@@ -21,7 +23,7 @@ from ..net import Cancelled
 from ..offline import offline_uuid, valid_nickname
 from ..versions import fetch_manifest, local_versions
 from .theme import (ACCENTS, BG, BG_BOTTOM, BG_TOP, DANGER, FIELD, MUTED, PANEL, PANEL_BORDER, TAB_COLORS, TEXT,
-                    avatar_palette, draw_character, mix, shade)
+                    avatar_palette, draw_character, draw_skin_character, mix, shade)
 
 CHANNELS = {"Релизы": ("release",), "Снапшоты": ("snapshot",), "Старые": ("old_beta", "old_alpha")}
 NAV = (("home", "Играть"), ("settings", "Настройки"), ("console", "Консоль"))
@@ -54,6 +56,12 @@ class App(ctk.CTk):
         self.current = "home"
         self._last_frac = -1.0
         self.pal = avatar_palette(self.s.nickname)
+        self.skin_image = None
+        self.skin_nick = ""
+        self._skin_request_id = 0
+        self._skin_after = None
+        self._skin_drawn_nick = None
+        self._skin_bob = 0.0
         self._t = 0.0
 
         self.title(f"Zen Launcher {__version__}")
@@ -136,7 +144,10 @@ class App(ctk.CTk):
         self.uuid_lbl.grid(row=1, column=1, sticky="w", padx=(2, 12), pady=(0, 2))
         self.ely_btn = chunky(chip, "Войти через Ely.by", "#3b2f8f", self._ely_account_action,
                               width=170, height=28, font=ctk.CTkFont(size=11, weight="bold"))
-        self.ely_btn.grid(row=2, column=1, sticky="w", padx=(0, 12), pady=(0, 8))
+        self.ely_btn.grid(row=2, column=1, sticky="w", padx=(0, 12), pady=(0, 4))
+        self.skin_status = ctk.CTkLabel(chip, text="Ищу скин по нику…", text_color=MUTED,
+                                        font=ctk.CTkFont(size=9), anchor="w")
+        self.skin_status.grid(row=3, column=1, sticky="w", padx=(2, 12), pady=(0, 8))
         put("chip", chip, "ne")
 
         # статус, прогресс
@@ -208,6 +219,8 @@ class App(ctk.CTk):
         for i in range(3):
             cv.coords(self.win[f"card{i}"], 24, 24 + i * 78)
         cv.coords(self.win["chip"], w - 24, 24)
+        cv.delete("skinchar")
+        self._skin_drawn_nick = None
         bar_w = max(480, min(780, w - 80))
         left = (w - bar_w) / 2
         bottom = h - 64
@@ -284,18 +297,26 @@ class App(ctk.CTk):
         if self.current == "home" and hasattr(self, "sz"):
             w, h = self.sz
             cv = self.cv
-            cv.delete("char")
+            cv.delete("charfx")
             cx = w / 2
             bob = math.sin(self._t) * 5
             # свечение и тень
             for r, st in ((0.9, "gray12"), (0.62, "gray25")):
                 rad = self.u * 22 * r
                 cv.create_oval(cx - rad, self.char_top + 16 * self.u - rad, cx + rad, self.char_top + 16 * self.u + rad,
-                               fill=self.accent, outline="", stipple=st, tags="char")
+                               fill=self.accent, outline="", stipple=st, tags="charfx")
             cv.create_oval(cx - 6 * self.u, self.char_top + 32 * self.u + 4, cx + 6 * self.u, self.char_top + 32 * self.u + 16,
-                           fill="#000000", outline="", stipple="gray50", tags="char")
-            draw_character(cv, cx, self.char_top + bob, self.u, self.pal)
-            cv.tag_raise("char", "bg")
+                           fill="#000000", outline="", stipple="gray50", tags="charfx")
+            if self.skin_image is not None:
+                if self._skin_drawn_nick != self.skin_nick:
+                    cv.delete("skinchar")
+                    draw_skin_character(cv, cx, self.char_top, self.u, self.skin_image, tag="skinchar")
+                    self._skin_drawn_nick = self.skin_nick
+                    self._skin_bob = 0.0
+                cv.move("skinchar", 0, bob - self._skin_bob)
+                self._skin_bob = bob
+            cv.tag_raise("charfx", "bg")
+            cv.tag_raise("skinchar", "bg")
             for pid, p in zip(self.part_ids, self.particles):
                 p[1] -= p[3] * 0.0025
                 if p[1] < -0.02:
@@ -399,13 +420,12 @@ class App(ctk.CTk):
         self.pal = avatar_palette(n)
         a = self.avatar
         a.delete("all")
-        u = 5
-        a.create_rectangle(3, 3, 3 + 8 * u, 3 + 8 * u, fill=self.pal["skin"], outline=shade(self.pal["skin"], 0.55))
-        a.create_rectangle(3, 3, 3 + 8 * u, 3 + 3 * u, fill=self.pal["hair"], outline="")
-        for x0 in (1, 5):
-            a.create_rectangle(3 + x0 * u, 3 + 4 * u, 3 + (x0 + 2) * u, 3 + 5 * u, fill="#ffffff", outline="")
-        a.create_rectangle(3 + 2 * u, 3 + 4 * u, 3 + 3 * u, 3 + 5 * u, fill="#3b2f8f", outline="")
-        a.create_rectangle(3 + 5 * u, 3 + 4 * u, 3 + 6 * u, 3 + 5 * u, fill="#3b2f8f", outline="")
+        a.create_text(23, 23, text="?", fill=MUTED, font=("Arial", 22, "bold"))
+        self.skin_image = None
+        self.skin_nick = ""
+        self._skin_drawn_nick = None
+        if hasattr(self, "skin_status"):
+            self._schedule_skin_lookup(n)
         if self.ely_session:
             profile = self.ely_session["profile"]
             self.uuid_lbl.configure(text=f"Ely.by • UUID {profile['id'][:12]}…", text_color="#75d88b")
@@ -419,6 +439,67 @@ class App(ctk.CTk):
             self.ely_btn.configure(text="Выйти из Ely.by" if self.ely_session else "Войти через Ely.by")
         if hasattr(self, "nick_entry"):
             self.nick_entry.configure(state="disabled" if self.ely_session else "normal")
+
+    def _schedule_skin_lookup(self, nickname: str) -> None:
+        self._skin_request_id += 1
+        request_id = self._skin_request_id
+        self.skin_image = None
+        self.skin_nick = ""
+        self._skin_drawn_nick = None
+        self.cv.delete("skinchar")
+        self.skin_status.configure(text="Ищу скин в Ely.by…", text_color=MUTED)
+        if self._skin_after is not None:
+            self.after_cancel(self._skin_after)
+            self._skin_after = None
+        if not valid_nickname(nickname):
+            self.skin_status.configure(text="Введи ник для поиска скина", text_color=MUTED)
+            return
+        self._skin_after = self.after(450, lambda: self._start_skin_lookup(nickname, request_id))
+
+    def _start_skin_lookup(self, nickname: str, request_id: int) -> None:
+        self._skin_after = None
+        def worker() -> None:
+            try:
+                data = ely.fetch_skin(nickname)
+                self.q.put(("skin_loaded", nickname, request_id, data))
+            except Exception as exc:
+                self.q.put(("skin_error", nickname, request_id, str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_skin_loaded(self, nickname: str, request_id: int, data: bytes) -> None:
+        if request_id != self._skin_request_id or nickname.lower() != self.nick_var.get().strip().lower():
+            return
+        try:
+            image = Image.open(io.BytesIO(data)).convert("RGBA")
+            if image.size not in ((64, 32), (64, 64), (128, 128)):
+                raise ValueError(f"Неизвестный размер текстуры: {image.size}")
+        except Exception as exc:
+            self._on_skin_error(nickname, request_id, f"Не удалось прочитать текстуру: {exc}")
+            return
+        self.skin_image = image
+        self.skin_nick = nickname
+        self._skin_drawn_nick = None
+        self.skin_status.configure(text=f"Скин Ely.by найден: {nickname}", text_color="#75d88b")
+        head = image.crop((8, 8, 16, 16))
+        if image.size[0] >= 64 and image.size[1] >= 64:
+            overlay = image.crop((40, 8, 48, 16))
+            head.alpha_composite(overlay)
+        head = head.resize((40, 40), Image.Resampling.NEAREST)
+        self.avatar_img = ImageTk.PhotoImage(head)
+        self.avatar.delete("all")
+        self.avatar.create_image(23, 23, image=self.avatar_img, anchor="center")
+
+    def _on_skin_error(self, nickname: str, request_id: int, message: str) -> None:
+        if request_id != self._skin_request_id or nickname.lower() != self.nick_var.get().strip().lower():
+            return
+        self.skin_image = None
+        self.skin_nick = ""
+        self._skin_drawn_nick = None
+        self.cv.delete("skinchar")
+        self.skin_status.configure(text="Скин не найден в Ely.by", text_color=MUTED)
+        self.avatar.delete("all")
+        self.avatar.create_text(23, 23, text="?", fill=MUTED, font=("Arial", 22, "bold"))
+        self._status(message)
 
     def _ely_account_action(self) -> None:
         if self.ely_session:
