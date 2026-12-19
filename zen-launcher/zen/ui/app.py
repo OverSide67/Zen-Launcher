@@ -26,7 +26,7 @@ from .theme import (ACCENTS, BG, BG_BOTTOM, BG_TOP, DANGER, FIELD, MUTED, PANEL,
                     avatar_palette, draw_character, draw_skin_character, mix, shade)
 
 CHANNELS = {"Релизы": ("release",), "Снапшоты": ("snapshot",), "Старые": ("old_beta", "old_alpha")}
-NAV = (("home", "Играть"), ("settings", "Настройки"), ("console", "Консоль"))
+NAV = (("home", "Играть"), ("mods", "Моды"), ("settings", "Настройки"), ("console", "Консоль"))
 
 
 def chunky(master, text: str, color: str, command=None, **kw) -> ctk.CTkButton:
@@ -78,6 +78,7 @@ class App(ctk.CTk):
         self.pages: dict[str, tk.Widget] = {}
         self.pages["home"] = self._home(body)
         self.pages["settings"] = self._settings(body)
+        self.pages["mods"] = self._mods_page(body)
         self.pages["console"] = self._console(body)
         for p in self.pages.values():
             p.grid(row=0, column=0, sticky="nsew")
@@ -389,6 +390,78 @@ class App(ctk.CTk):
         chunky(row, "Очистить", "#3b2f8f", self._clear_log, width=110, height=36).pack(side="left")
         chunky(row, "Копировать всё", "#3b2f8f", self._copy_log, width=150, height=36).pack(side="left", padx=8)
         return page
+
+
+    # ---------- установка модлоадеров ----------
+    def _mods_page(self, parent) -> ctk.CTkFrame:
+        page = ctk.CTkFrame(parent, fg_color=BG, corner_radius=0)
+        inner = ctk.CTkFrame(page, fg_color="transparent")
+        inner.pack(fill="both", expand=True, padx=40, pady=30)
+        self._title(inner, "Моды и загрузчики", "Установи отдельный профиль Minecraft в один клик.")
+        card = ctk.CTkFrame(inner, fg_color=PANEL, border_width=3, border_color=PANEL_BORDER, corner_radius=3)
+        card.pack(fill="x", pady=(0, 14))
+        ctk.CTkLabel(card, text="Версия Minecraft", text_color=TEXT).pack(anchor="w", padx=22, pady=(18, 4))
+        self.mod_mc_var = ctk.StringVar(value=self.latest_release or "1.21.1")
+        self.mod_mc_entry = ctk.CTkEntry(card, textvariable=self.mod_mc_var, height=38, width=220,
+                                         fg_color=FIELD, border_color=PANEL_BORDER, corner_radius=3)
+        self.mod_mc_entry.pack(anchor="w", padx=22, pady=(0, 12))
+        ctk.CTkLabel(card, text="Загрузчик", text_color=TEXT).pack(anchor="w", padx=22, pady=(0, 4))
+        self.mod_loader_var = ctk.StringVar(value="Fabric")
+        self.mod_loader_menu = ctk.CTkOptionMenu(card, variable=self.mod_loader_var,
+            values=["Fabric", "Forge", "NeoForge", "Quilt"], height=36, width=220,
+            fg_color="#2a2160", button_color="#3b2f8f", button_hover_color="#5242b8")
+        self.mod_loader_menu.pack(anchor="w", padx=22, pady=(0, 16))
+        self.mod_install_btn = chunky(card, "УСТАНОВИТЬ В ОДИН КЛИК", "#3fb04c",
+                                      self._install_loader, width=260, height=44)
+        self.mod_install_btn.pack(anchor="w", padx=22, pady=(0, 14))
+        self.mod_status = ctk.CTkLabel(card, text="Профили устанавливаются отдельно от чистой версии.",
+                                       text_color=MUTED, wraplength=760, justify="left")
+        self.mod_status.pack(anchor="w", padx=22, pady=(0, 18))
+        info = ctk.CTkFrame(inner, fg_color=PANEL, border_width=2, border_color=PANEL_BORDER, corner_radius=3)
+        info.pack(fill="x")
+        ctk.CTkLabel(info, text="OptiFine", text_color=TEXT,
+                     font=ctk.CTkFont(size=17, weight="bold")).pack(anchor="w", padx=18, pady=(14, 4))
+        ctk.CTkLabel(info, text="OptiFine устанавливается отдельно и совместим не со всеми версиями Forge. "
+                     "Автоматическую установку OptiFine добавлю после проверки официальных релизов и совместимости.",
+                     text_color=MUTED, wraplength=780, justify="left").pack(anchor="w", padx=18, pady=(0, 14))
+        return page
+
+    def _install_loader(self) -> None:
+        if self.busy or getattr(self, "mod_busy", False):
+            return
+        mc = self.mod_mc_var.get().strip()
+        loader = self.mod_loader_var.get()
+        self.mod_busy = True
+        self.mod_install_btn.configure(state="disabled", text="УСТАНОВКА…")
+        self.mod_status.configure(text=f"Подготавливаю {loader} для Minecraft {mc}…", text_color=MUTED)
+        self.bar.set(0)
+        from ..modloaders import install_loader
+        def worker() -> None:
+            try:
+                version_id = install_loader(self.s.game_path, mc, loader, self.s.java_path,
+                    cancel=self.cancel, progress=lambda done, total: self.q.put(("mod_progress", done, total)))
+                self.q.put(("mod_installed", loader, version_id))
+            except Exception as exc:  # noqa: BLE001
+                self.q.put(("mod_install_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _on_mod_progress(self, done: int, total: int) -> None:
+        self.bar.set(min(1.0, done / total) if total else 0)
+
+    def _on_mod_installed(self, loader: str, version_id: str) -> None:
+        self.mod_busy = False
+        self.mod_install_btn.configure(state="normal", text="УСТАНОВИТЬ В ОДИН КЛИК")
+        self._refresh_versions()
+        self.mod_status.configure(text=f"{loader} установлен! Профиль: {version_id}. Выбери его на вкладке «Играть».",
+                                  text_color="#75d88b")
+        self._status(f"Установлен профиль {version_id}")
+
+    def _on_mod_install_error(self, message: str) -> None:
+        self.mod_busy = False
+        self.mod_install_btn.configure(state="normal", text="УСТАНОВИТЬ В ОДИН КЛИК")
+        self.mod_status.configure(text=f"Не удалось установить: {message}", text_color=DANGER)
+        self._status("Ошибка установки модлоадера")
+        messagebox.showerror("Установка модлоадера", message)
 
     # ---------- версии и профиль ----------
     def _load_manifest(self) -> None:
