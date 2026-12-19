@@ -1,1 +1,2 @@
 customtkinter>=5.2.2,<6
+keyring>=25.5.0,<27
