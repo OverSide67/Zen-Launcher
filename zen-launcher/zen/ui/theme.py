@@ -13,7 +13,7 @@ MUTED = "#a79fd0"
 DANGER = "#ff6b6b"
 
 ACCENTS = ["#9b6cff", "#4fcf5f", "#ff9a3c", "#33c3f0", "#ff6fb5", "#a6e22e", "#ff5a5a"]
-TAB_COLORS = {"home": "#3fb04c", "settings": "#7a52e0", "console": "#2b8fd6"}
+TAB_COLORS = {"home": "#3fb04c", "mods": "#a65ce8", "settings": "#7a52e0", "console": "#2b8fd6"}
 
 
 def _rgb(h: str) -> tuple[int, int, int]:
