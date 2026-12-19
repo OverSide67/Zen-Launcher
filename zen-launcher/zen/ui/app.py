@@ -408,7 +408,7 @@ class App(ctk.CTk):
         ctk.CTkLabel(card, text="Загрузчик", text_color=TEXT).pack(anchor="w", padx=22, pady=(0, 4))
         self.mod_loader_var = ctk.StringVar(value="Fabric")
         self.mod_loader_menu = ctk.CTkOptionMenu(card, variable=self.mod_loader_var,
-            values=["Fabric", "Forge", "NeoForge", "Quilt"], height=36, width=220,
+            values=["Fabric", "Forge", "NeoForge", "Quilt", "OptiFine"], height=36, width=220,
             fg_color="#2a2160", button_color="#3b2f8f", button_hover_color="#5242b8")
         self.mod_loader_menu.pack(anchor="w", padx=22, pady=(0, 16))
         self.mod_install_btn = chunky(card, "УСТАНОВИТЬ В ОДИН КЛИК", "#3fb04c",
@@ -452,9 +452,12 @@ class App(ctk.CTk):
         self.mod_busy = False
         self.mod_install_btn.configure(state="normal", text="УСТАНОВИТЬ В ОДИН КЛИК")
         self._refresh_versions()
-        self.mod_status.configure(text=f"{loader} установлен! Профиль: {version_id}. Выбери его на вкладке «Играть».",
-                                  text_color="#75d88b")
-        self._status(f"Установлен профиль {version_id}")
+        if loader == "OptiFine":
+            message = f"OptiFine добавлен в mods: {version_id}. Запускай совместимый профиль Forge."
+        else:
+            message = f"{loader} установлен! Профиль: {version_id}. Выбери его на вкладке «Играть»."
+        self.mod_status.configure(text=message, text_color="#75d88b")
+        self._status(message)
 
     def _on_mod_install_error(self, message: str) -> None:
         self.mod_busy = False
@@ -474,6 +477,8 @@ class App(ctk.CTk):
     def _on_manifest(self, data: dict) -> None:
         self.remote = data["versions"]
         self.latest_release = data.get("latest", {}).get("release", "")
+        if hasattr(self, "mod_mc_var") and not self.mod_mc_var.get().strip():
+            self.mod_mc_var.set(self.latest_release)
         self._refresh_versions()
 
     def _refresh_versions(self) -> None:
