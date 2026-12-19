@@ -74,3 +74,79 @@ def draw_character(cv, cx: float, top: float, u: float, pal: dict, tag: str = "c
     box(-2, 4, -1, 5, "#3b2f8f")
     box(1, 4, 2, 5, "#3b2f8f")
     box(-1, 6, 1, 7, shade(pal["skin"], 0.7))            # рот
+
+
+
+def draw_skin_character(cv, cx: float, top: float, u: float, skin, tag: str = "char") -> None:
+    """Render the downloaded 64x64 Minecraft skin as a small textured 3D/isometric avatar."""
+    width, height = skin.size
+    if width not in (64, 128) or height not in (32, 64, 128):
+        raise ValueError("Unsupported Minecraft skin texture size")
+    scale = width // 64
+    if height == 32:
+        # Legacy 64x32 skins are accepted; their missing second layers stay transparent.
+        pass
+
+    def color_at(x: int, y: int, overlay=None) -> str:
+        px = skin.getpixel((x * scale, y * scale))
+        if len(px) == 3:
+            px = (*px, 255)
+        if overlay:
+            ox, oy = overlay
+            if (ox + x < 64 and oy + y < height // scale):
+                top_px = skin.getpixel(((ox + x) * scale, (oy + y) * scale))
+                if len(top_px) == 3:
+                    top_px = (*top_px, 255)
+                a = top_px[3] / 255.0
+                px = tuple(int(top_px[i] * a + px[i] * (1 - a)) for i in range(3)) + (255,)
+        if px[3] == 0:
+            return ""
+        return f"#{px[0]:02x}{px[1]:02x}{px[2]:02x}"
+
+    def face(x0: float, y0: float, fw: int, fh: int, tex_x: int, tex_y: int,
+             overlay=None, side_tex=None, top_tex=None) -> None:
+        d = max(1, int(round(2 * u)))
+        # Right side face, then top face, then the front face.
+        if side_tex:
+            sx, sy = side_tex
+            for yy in range(fh):
+                for xx in range(d and 2):
+                    col = color_at(sx + xx, sy + yy, overlay)
+                    if col:
+                        x1, y1 = x0 + fw * u + xx * u, y0 + yy * u
+                        cv.create_polygon(x1, y1, x1 + d, y1 - d / 2,
+                                          x1 + d, y1 + u - d / 2, x1, y1 + u,
+                                          fill=shade(col, 0.72), outline="", tags=tag)
+        if top_tex:
+            tx, ty = top_tex
+            for yy in range(2):
+                for xx in range(fw):
+                    col = color_at(tx + xx, ty + yy, overlay)
+                    if col:
+                        x1, y1 = x0 + xx * u, y0
+                        cv.create_polygon(x1, y1, x1 + u, y1,
+                                          x1 + u + d, y1 - d / 2, x1 + d, y1 - d / 2,
+                                          fill=shade(col, 1.12), outline="", tags=tag)
+        for yy in range(fh):
+            for xx in range(fw):
+                col = color_at(tex_x + xx, tex_y + yy, overlay)
+                if col:
+                    cv.create_rectangle(x0 + xx * u, y0 + yy * u,
+                                        x0 + (xx + 1) * u + 0.4, y0 + (yy + 1) * u + 0.4,
+                                        fill=col, outline="", tags=tag)
+
+    # Legs and arms are drawn behind the torso; head is drawn last.
+    face(cx - 4 * u, top + 20 * u, 4, 12, 4, 20, (4, 36) if height >= 64 * scale else None,
+         (0, 20), (4, 16))
+    face(cx, top + 20 * u, 4, 12, 20, 52 if height >= 64 * scale else 20,
+         (4, 52) if height >= 64 * scale else None, (16, 52) if height >= 64 * scale else (0, 20),
+         (20, 48) if height >= 64 * scale else (4, 16))
+    face(cx - 8 * u, top + 8 * u, 4, 12, 44, 20, (44, 36) if height >= 64 * scale else None,
+         (40, 20), (44, 16))
+    face(cx + 4 * u, top + 8 * u, 4, 12, 36, 52 if height >= 64 * scale else 20,
+         (52, 52) if height >= 64 * scale else None, (32, 52) if height >= 64 * scale else (40, 20),
+         (36, 48) if height >= 64 * scale else (44, 16))
+    face(cx - 4 * u, top + 8 * u, 8, 12, 20, 20, (20, 36) if height >= 64 * scale else None,
+         (28, 20), (20, 16))
+    face(cx - 4 * u, top, 8, 8, 8, 8, (40, 8) if height >= 64 * scale else None,
+         (0, 8), (8, 0))
