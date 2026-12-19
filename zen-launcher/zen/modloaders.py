@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.request import Request, urlopen
 
 from .config import Paths
-from .net import DownloadError, Job, download_all, fetch_json
+from .net import Job, download_all, fetch_json
 
 
 def _read(url: str) -> bytes:
@@ -25,7 +25,7 @@ def _read(url: str) -> bytes:
 
 def _write_profile(paths: Paths, profile: dict) -> str:
     version_id = profile.get("id")
-    if not version_id or not profile.get("inheritsFrom"):
+    if not version_id or not re.fullmatch(r"[A-Za-z0-9._-]+", version_id) or not profile.get("inheritsFrom"):
         raise ValueError("Сервер модлоадера вернул некорректный профиль.")
     folder = paths.versions / version_id
     folder.mkdir(parents=True, exist_ok=True)
@@ -69,6 +69,10 @@ def _java_path(configured: str) -> str:
 
 def _run_installer(paths: Paths, url: str, filename: str, java: str, cancel, progress) -> str:
     installer = paths.game / "installers" / filename
+    # Forge-family installers expect the standard launcher profile file in the target directory.
+    profile_file = paths.game / "launcher_profiles.json"
+    if not profile_file.exists():
+        profile_file.write_text(json.dumps({"profiles": {}, "selectedProfile": "(Default)"}), "utf-8")
     download_all([Job(url, installer)], progress, cancel)
     if cancel.is_set():
         from .net import Cancelled
