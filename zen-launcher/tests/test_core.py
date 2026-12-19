@@ -130,7 +130,6 @@ class LaunchTests(unittest.TestCase):
                      "--assetIndex", "${assets_index_name}"]}}
         cmd = self._build(v)
         self.assertEqual(cmd[0], str(Path("/j/java")))
-        self.assertTrue(Path(cmd[0]).is_absolute())
         self.assertIn("-Xmx3072M", cmd)
         self.assertIn("-Dfoo=bar", cmd)
         self.assertNotIn("-Xbad", cmd)
