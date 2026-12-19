@@ -15,7 +15,7 @@ from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 
-from .. import __version__, launch
+from .. import __version__, ely, launch
 from ..config import Paths, Settings, total_ram_mb
 from ..net import Cancelled
 from ..offline import offline_uuid, valid_nickname
@@ -40,6 +40,9 @@ class App(ctk.CTk):
         ctk.set_default_color_theme("green")
         super().__init__()
         self.s = Settings.load()
+        self.ely_session = ely.load_session()
+        if self.ely_session:
+            self.s.nickname = self.ely_session["profile"]["name"]
         self.accent = self.s.accent if self.s.accent in ACCENTS else ACCENTS[0]
         self.q: queue.Queue = queue.Queue()
         self.remote: list[dict] = []
@@ -126,10 +129,14 @@ class App(ctk.CTk):
         self.avatar.grid(row=0, column=0, rowspan=2, padx=(10, 8), pady=8)
         self.nick_var = ctk.StringVar(value=self.s.nickname)
         self.nick_var.trace_add("write", lambda *_: self._on_nick())
-        ctk.CTkEntry(chip, textvariable=self.nick_var, placeholder_text="Твой ник", width=170, height=32, fg_color=FIELD,
-                     border_color=PANEL_BORDER, corner_radius=3).grid(row=0, column=1, padx=(0, 12), pady=(10, 0))
+        self.nick_entry = ctk.CTkEntry(chip, textvariable=self.nick_var, placeholder_text="Твой ник", width=170, height=32,
+                                       fg_color=FIELD, border_color=PANEL_BORDER, corner_radius=3)
+        self.nick_entry.grid(row=0, column=1, padx=(0, 12), pady=(10, 0))
         self.uuid_lbl = ctk.CTkLabel(chip, text="", text_color=MUTED, font=ctk.CTkFont(size=9), anchor="w")
-        self.uuid_lbl.grid(row=1, column=1, sticky="w", padx=(2, 12), pady=(0, 8))
+        self.uuid_lbl.grid(row=1, column=1, sticky="w", padx=(2, 12), pady=(0, 2))
+        self.ely_btn = chunky(chip, "Войти через Ely.by", "#3b2f8f", self._ely_account_action,
+                              width=170, height=28, font=ctk.CTkFont(size=11, weight="bold"))
+        self.ely_btn.grid(row=2, column=1, sticky="w", padx=(0, 12), pady=(0, 8))
         put("chip", chip, "ne")
 
         # статус, прогресс
@@ -399,12 +406,103 @@ class App(ctk.CTk):
             a.create_rectangle(3 + x0 * u, 3 + 4 * u, 3 + (x0 + 2) * u, 3 + 5 * u, fill="#ffffff", outline="")
         a.create_rectangle(3 + 2 * u, 3 + 4 * u, 3 + 3 * u, 3 + 5 * u, fill="#3b2f8f", outline="")
         a.create_rectangle(3 + 5 * u, 3 + 4 * u, 3 + 6 * u, 3 + 5 * u, fill="#3b2f8f", outline="")
-        if not n:
+        if self.ely_session:
+            profile = self.ely_session["profile"]
+            self.uuid_lbl.configure(text=f"Ely.by • UUID {profile['id'][:12]}…", text_color="#75d88b")
+        elif not n:
             self.uuid_lbl.configure(text="введи ник, чтобы играть", text_color=MUTED)
         elif valid_nickname(n):
-            self.uuid_lbl.configure(text=f"UUID {offline_uuid(n)[:13]}…", text_color=MUTED)
+            self.uuid_lbl.configure(text=f"Офлайн • UUID {offline_uuid(n)[:13]}…", text_color=MUTED)
         else:
             self.uuid_lbl.configure(text="3–16 символов: A–Z, 0–9, _", text_color=DANGER)
+        if hasattr(self, "ely_btn"):
+            self.ely_btn.configure(text="Выйти из Ely.by" if self.ely_session else "Войти через Ely.by")
+        if hasattr(self, "nick_entry"):
+            self.nick_entry.configure(state="disabled" if self.ely_session else "normal")
+
+    def _ely_account_action(self) -> None:
+        if self.ely_session:
+            if not messagebox.askyesno("Ely.by", "Выйти из аккаунта Ely.by?"):
+                return
+            old = self.ely_session
+            self.ely_session = None
+            self.s.nickname = ""
+            self.nick_var.set("")
+            self._on_nick()
+            threading.Thread(target=ely.clear_session, args=(old,), daemon=True).start()
+            self._status("Выход из Ely.by выполнен")
+            return
+        self._ely_login_dialog()
+
+    def _ely_login_dialog(self) -> None:
+        win = ctk.CTkToplevel(self)
+        self.ely_login_window = win
+        win.title("Вход в Ely.by")
+        win.geometry("430x390")
+        win.resizable(False, False)
+        win.transient(self)
+        win.grab_set()
+        box = ctk.CTkFrame(win, fg_color=PANEL, border_width=2, border_color=PANEL_BORDER, corner_radius=4)
+        box.pack(fill="both", expand=True, padx=18, pady=18)
+        ctk.CTkLabel(box, text="Вход через Ely.by", text_color=TEXT,
+                     font=ctk.CTkFont(size=22, weight="bold")).pack(anchor="w", padx=18, pady=(18, 8))
+        ctk.CTkLabel(box, text="Используй логин или e-mail своего аккаунта.",
+                     text_color=MUTED, wraplength=350).pack(anchor="w", padx=18, pady=(0, 12))
+        ctk.CTkLabel(box, text="Логин / e-mail", text_color=TEXT).pack(anchor="w", padx=18)
+        user = ctk.CTkEntry(box, height=36, fg_color=FIELD, border_color=PANEL_BORDER)
+        user.pack(fill="x", padx=18, pady=(4, 10))
+        ctk.CTkLabel(box, text="Пароль", text_color=TEXT).pack(anchor="w", padx=18)
+        password = ctk.CTkEntry(box, height=36, show="*", fg_color=FIELD, border_color=PANEL_BORDER)
+        password.pack(fill="x", padx=18, pady=(4, 10))
+        ctk.CTkLabel(box, text="Код 2FA (если включена защита)", text_color=TEXT).pack(anchor="w", padx=18)
+        totp = ctk.CTkEntry(box, height=36, fg_color=FIELD, border_color=PANEL_BORDER)
+        totp.pack(fill="x", padx=18, pady=(4, 10))
+        self.ely_login_status = ctk.CTkLabel(box, text="Пароль не сохраняется в лаунчере.",
+                                             text_color=MUTED, wraplength=350)
+        self.ely_login_status.pack(anchor="w", padx=18, pady=(0, 8))
+
+        def submit() -> None:
+            login, secret, code = user.get().strip(), password.get(), totp.get().strip()
+            if not login or not secret:
+                self.ely_login_status.configure(text="Заполни логин и пароль.", text_color=DANGER)
+                return
+            self.ely_login_btn.configure(state="disabled")
+            self.ely_login_status.configure(text="Связываемся с Ely.by…", text_color=MUTED)
+            def worker() -> None:
+                try:
+                    session = ely.authenticate(login, secret, code)
+                    self.q.put(("ely_login_success", session))
+                except Exception as exc:
+                    self.q.put(("ely_login_error", str(exc)))
+            threading.Thread(target=worker, daemon=True).start()
+
+        self.ely_login_btn = chunky(box, "ВОЙТИ", self.accent, submit, width=160, height=40)
+        self.ely_login_btn.pack(anchor="w", padx=18, pady=(2, 16))
+        win.bind("<Return>", lambda _event: submit())
+        user.focus_set()
+
+    def _on_ely_login_success(self, session: dict) -> None:
+        if hasattr(self, "ely_login_window") and self.ely_login_window.winfo_exists():
+            self.ely_login_window.destroy()
+        self.ely_session = session
+        self.s.nickname = session["profile"]["name"]
+        self.nick_var.set(self.s.nickname)
+        saved = ely.save_session(session)
+        self._on_nick()
+        self._status("Вход в Ely.by выполнен" if saved else "Вход выполнен; хранилище паролей ОС недоступно, сессия действует до закрытия")
+        if not saved:
+            messagebox.showinfo("Ely.by", "Вход выполнен. Сессия останется только в памяти до закрытия лаунчера, так как защищённое хранилище ОС недоступно.")
+
+    def _on_ely_login_error(self, message: str) -> None:
+        if hasattr(self, "ely_login_window") and self.ely_login_window.winfo_exists():
+            self.ely_login_status.configure(text=message, text_color=DANGER)
+            self.ely_login_btn.configure(state="normal")
+
+    def _on_ely_session_refreshed(self, session: dict) -> None:
+        self.ely_session = session
+        self.s.nickname = session["profile"]["name"]
+        ely.save_session(session)
+        self._on_nick()
 
     # ---------- настройки: сохранение и папки ----------
     def _collect(self) -> None:
@@ -466,7 +564,9 @@ class App(ctk.CTk):
             self._status("Отмена…")
             return
         self._collect()
-        if not valid_nickname(self.s.nickname):
+        if self.ely_session:
+            self.s.nickname = self.ely_session["profile"]["name"]
+        elif not valid_nickname(self.s.nickname):
             messagebox.showwarning("Zen Launcher", "Введи ник: 3–16 символов, латиница, цифры и _.")
             return
         if not self.s.version:
@@ -481,12 +581,17 @@ class App(ctk.CTk):
         self._last_frac = -1.0
         self._set_play("busy")
         index = {v["id"]: v for v in self.remote}
-        threading.Thread(target=self._worker, args=(self.s.version, index), daemon=True).start()
+        auth = dict(self.ely_session) if self.ely_session else None
+        threading.Thread(target=self._worker, args=(self.s.version, index, auth), daemon=True).start()
 
-    def _worker(self, vid: str, index: dict) -> None:
+    def _worker(self, vid: str, index: dict, auth: dict | None = None) -> None:
         try:
+            if auth:
+                auth = ely.refresh_session(auth)
+                ely.save_session(auth)
+                self.q.put(("ely_session_refreshed", auth))
             plan = launch.prepare(self.s, vid, index, stage=lambda t: self.q.put(("status", t)),
-                                  progress=self._progress_cb, cancel=self.cancel)
+                                  progress=self._progress_cb, cancel=self.cancel, auth=auth)
             self.q.put(("log", f"[Zen] Java: {plan.java}"))
             self.q.put(("log", f"[Zen] Запуск {plan.version} как {self.s.nickname}"))
             self.proc = launch.start(plan, lambda l: self.q.put(("log", l)), lambda c: self.q.put(("exit", c)))
