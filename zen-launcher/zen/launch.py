@@ -209,8 +209,8 @@ def prepare(s: Settings, vid: str, index: dict, stage, progress, cancel, auth: d
     version = versions.resolve(paths, vid, index)
     auth_data = None
     if auth:
-        match = re.search(r"(\d+\.\d+(?:\.\d+)?)", vid)
-        if match and tuple(int(x) for x in match.group(1).split(".")) < (1, 7, 2):
+        matches = re.findall(r"(\d+\.\d+(?:\.\d+)?)", vid)
+        if matches and tuple(int(x) for x in matches[-1].split(".")) < (1, 7, 2):
             raise RuntimeError("Авторизация Ely.by поддерживается в Minecraft 1.7.2 и новее.")
         stage("Подготовка авторизации Ely.by…")
         auth_data = dict(auth)
