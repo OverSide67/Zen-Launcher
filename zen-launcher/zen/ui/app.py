@@ -480,9 +480,10 @@ class App(ctk.CTk):
         self.skin_nick = nickname
         self._skin_drawn_nick = None
         self.skin_status.configure(text=f"Скин Ely.by найден: {nickname}", text_color="#75d88b")
-        head = image.crop((8, 8, 16, 16))
-        if image.size[0] >= 64 and image.size[1] >= 64:
-            overlay = image.crop((40, 8, 48, 16))
+        tex_scale = image.size[0] // 64
+        head = image.crop((8 * tex_scale, 8 * tex_scale, 16 * tex_scale, 16 * tex_scale))
+        if image.size[1] >= 64 * tex_scale:
+            overlay = image.crop((40 * tex_scale, 8 * tex_scale, 48 * tex_scale, 16 * tex_scale))
             head.alpha_composite(overlay)
         head = head.resize((40, 40), Image.Resampling.NEAREST)
         self.avatar_img = ImageTk.PhotoImage(head)
