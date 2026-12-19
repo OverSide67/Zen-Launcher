@@ -139,6 +139,30 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("--uuid") + 1], offline_uuid("Steve").replace("-", ""))
         self.assertTrue(all("${" not in a for a in cmd))
 
+    def test_ely_command_uses_authenticated_profile(self):
+        version = {"mainClass": "Main", "arguments": {
+            "jvm": ["-Djava.library.path=${natives_directory}", "-cp", "${classpath}"],
+            "game": ["--username", "${auth_player_name}", "--uuid", "${auth_uuid}",
+                     "--accessToken", "${auth_access_token}", "--userType", "${user_type}",
+                     "--userProperties", "${user_properties}"]}}
+        auth = {
+            "profile": {"id": "0123456789abcdef0123456789abcdef", "name": "ElyPlayer"},
+            "accessToken": "test-access-token",
+            "userProperties": [{"name": "preferredLanguage", "value": "ru"}],
+            "injector_path": "/game/libraries/zen/authlib-injector.jar",
+        }
+        paths = Paths(Path("/g"))
+        cmd = launch.build_command(version, java=Path("/j/java"), settings=Settings(nickname="offline"),
+                                    paths=paths, classpath=["a.jar"], natives_dir=Path("/n"),
+                                    game_assets=Path("/g/assets"), log_arg=None, vid="1.20.1",
+                                    nick="offline", auth=auth)
+        self.assertIn("-javaagent:/game/libraries/zen/authlib-injector.jar=ely.by", cmd)
+        self.assertEqual(cmd[cmd.index("--username") + 1], "ElyPlayer")
+        self.assertEqual(cmd[cmd.index("--uuid") + 1], "0123456789abcdef0123456789abcdef")
+        self.assertEqual(cmd[cmd.index("--accessToken") + 1], "test-access-token")
+        self.assertEqual(cmd[cmd.index("--userType") + 1], "mojang")
+        self.assertIn('"preferredLanguage"', cmd[cmd.index("--userProperties") + 1])
+
     def test_legacy_command(self):
         v = {"mainClass": "net.minecraft.client.main.Main", "assets": "legacy",
              "minecraftArguments": "--username ${auth_player_name} --session ${auth_session} --gameDir ${game_directory} --assetsDir ${game_assets}"}
